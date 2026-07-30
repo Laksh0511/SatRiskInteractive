@@ -13,7 +13,7 @@ const QUERY_TYPES: CelesTrakQueryType[] = ["CATNR", "NAME", "GROUP", "INTDES", "
 const PRESETS: CelesTrakQuery[] = [
   { type: "CATNR", value: "25544" },
   { type: "NAME", value: "STARLINK" },
-  { type: "GROUP", value: "active" },
+  { type: "GROUP", value: "visual" },
   { type: "GROUP", value: "stations" },
   { type: "SPECIAL", value: "DECAYING" }
 ];

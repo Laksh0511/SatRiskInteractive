@@ -19,7 +19,7 @@ const DEFAULT_TARGET: CelesTrakQuery = {
 
 const DEFAULT_COMPARISON: CelesTrakQuery = {
   type: "GROUP",
-  value: "active"
+  value: "stations"
 };
 
 export default function Page() {
