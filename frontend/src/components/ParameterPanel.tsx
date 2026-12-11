@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import type { CelesTrakQuery, CelesTrakQueryType } from "../types";
+import { SatelliteAutocomplete } from "./SatelliteAutocomplete";
 
 type Props = {
   title: string;
@@ -19,6 +23,10 @@ const PRESETS: CelesTrakQuery[] = [
 ];
 
 export function ParameterPanel({ title, label, query, accent, onChange }: Props) {
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+  const presetKey = `${query.type}:${query.value}`;
+  const hasPreset = PRESETS.some((entry) => `${entry.type}:${entry.value}` === presetKey);
+
   return (
     <section className={`satellite-panel ${accent}`}>
       <div className="satellite-title">
@@ -29,12 +37,20 @@ export function ParameterPanel({ title, label, query, accent, onChange }: Props)
         <select
           className="query-select compact"
           aria-label={`${title} preset`}
-          value={`${query.type}:${query.value}`}
+          value={hasPreset ? presetKey : "__custom__"}
           onChange={(event) => {
             const preset = PRESETS.find((entry) => `${entry.type}:${entry.value}` === event.target.value);
-            if (preset) onChange(preset);
+            if (preset) {
+              setSelectedLabel(null);
+              onChange(preset);
+            }
           }}
         >
+          {!hasPreset ? (
+            <option value="__custom__" disabled>
+              Custom
+            </option>
+          ) : null}
           {PRESETS.map((preset) => (
             <option key={`${preset.type}:${preset.value}`} value={`${preset.type}:${preset.value}`}>
               {preset.type} {preset.value}
@@ -50,23 +66,32 @@ export function ParameterPanel({ title, label, query, accent, onChange }: Props)
             className="query-select"
             aria-label={`${title} query type`}
             value={query.type}
-            onChange={(event) => onChange({ ...query, type: event.target.value as CelesTrakQueryType })}
+            onChange={(event) => {
+              setSelectedLabel(null);
+              onChange({ ...query, type: event.target.value as CelesTrakQueryType });
+            }}
           >
             {QUERY_TYPES.map((type) => (
               <option key={type} value={type}>{type}</option>
             ))}
           </select>
         </label>
-        <label>
-          <span>Value</span>
-          <input
-            className="query-input"
-            aria-label={`${title} query value`}
-            value={query.value}
-            onChange={(event) => onChange({ ...query, value: event.target.value })}
-            placeholder={placeholderFor(query.type)}
-          />
-        </label>
+        <SatelliteAutocomplete
+          label={`${title} query value`}
+          query={query}
+          placeholder={placeholderFor(query.type)}
+          selectedLabel={selectedLabel}
+          onChangeValue={(value) => {
+            setSelectedLabel(null);
+            onChange({ ...query, value });
+          }}
+          onSelectQuery={(nextQuery, selectedTitle) => {
+            setSelectedLabel(
+              nextQuery.type === "CATNR" ? `${selectedTitle} (#${nextQuery.value})` : null
+            );
+            onChange(nextQuery);
+          }}
+        />
       </div>
     </section>
   );
