@@ -117,22 +117,25 @@ export async function fetchCelesTrakSatellites(
     throw new UpstreamError("CelesTrak request timed out or could not be reached.");
   }
 
-  if (!response.ok) {
-    throw new UpstreamError(`CelesTrak returned HTTP ${response.status} for ${normalized.type}=${normalized.value}.`);
-  }
+  let satellites: SatelliteSummary[] = [];
+  if (response.status !== 404) {
+    if (!response.ok) {
+      throw new UpstreamError(`CelesTrak returned HTTP ${response.status} for ${normalized.type}=${normalized.value}.`);
+    }
 
-  let body: string;
-  try {
-    body = await response.text();
-  } catch {
-    throw new UpstreamError("CelesTrak request timed out or could not be reached.");
-  }
+    let body: string;
+    try {
+      body = await response.text();
+    } catch {
+      throw new UpstreamError("CelesTrak request timed out or could not be reached.");
+    }
 
-  if (body.trimStart().startsWith("<")) {
-    throw new UpstreamError("CelesTrak returned an unexpected HTML response.");
-  }
+    if (body.trimStart().startsWith("<")) {
+      throw new UpstreamError("CelesTrak returned an unexpected HTML response.");
+    }
 
-  const satellites = parseTle(body);
+    satellites = parseTle(body);
+  }
 
   if (cache.has(sourceUrl)) {
     cache.delete(sourceUrl);

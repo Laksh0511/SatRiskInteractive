@@ -116,6 +116,21 @@ test("fetchCelesTrakSatellites caches empty responses when allowEmpty=true but t
   assert.equal(fetchCount, 1);
 });
 
+test("fetchCelesTrakSatellites treats CelesTrak HTTP 404 as empty when allowEmpty=true and ValidationError when allowEmpty=false", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    return new Response("No GP data found", { status: 404 });
+  });
+
+  const query = { type: "NAME" as const, value: "NONEXISTENT_404_UNIT_999" };
+  const emptyResult = await fetchCelesTrakSatellites(query, { allowEmpty: true });
+  assert.deepEqual(emptyResult.satellites, []);
+
+  await assert.rejects(
+    () => fetchCelesTrakSatellites(query, { allowEmpty: false }),
+    ValidationError
+  );
+});
+
 test("fetchCelesTrakSatellites throws UpstreamError on HTTP 200 HTML error page", async (t) => {
   t.mock.method(globalThis, "fetch", async () => {
     return new Response("<html><body>Rate limited</body></html>", { status: 200 });
