@@ -28,6 +28,7 @@ export function ParameterPanel({ title, label, query, accent, onChange }: Props)
         </div>
         <select
           className="query-select compact"
+          aria-label={`${title} preset`}
           value={`${query.type}:${query.value}`}
           onChange={(event) => {
             const preset = PRESETS.find((entry) => `${entry.type}:${entry.value}` === event.target.value);
@@ -47,6 +48,7 @@ export function ParameterPanel({ title, label, query, accent, onChange }: Props)
           <span>Query</span>
           <select
             className="query-select"
+            aria-label={`${title} query type`}
             value={query.type}
             onChange={(event) => onChange({ ...query, type: event.target.value as CelesTrakQueryType })}
           >
@@ -59,6 +61,7 @@ export function ParameterPanel({ title, label, query, accent, onChange }: Props)
           <span>Value</span>
           <input
             className="query-input"
+            aria-label={`${title} query value`}
             value={query.value}
             onChange={(event) => onChange({ ...query, value: event.target.value })}
             placeholder={placeholderFor(query.type)}

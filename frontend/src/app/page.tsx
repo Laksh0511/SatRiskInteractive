@@ -40,7 +40,7 @@ export default function Page() {
       setApiOnline(true);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Calculation failed.";
-      setError(`${message} Check the Express API and CelesTrak query.`);
+      setError(`${message} Check your CelesTrak query or API availability and try again.`);
       setApiOnline(false);
     } finally {
       setLoading(false);
@@ -59,7 +59,7 @@ export default function Page() {
           <h1>SatRisk Interactive</h1>
           <p>CelesTrak conjunction dashboard</p>
         </div>
-        <div className="system-status">
+        <div className="system-status" aria-live="polite">
           <span className={apiOnline ? "status-dot online" : "status-dot"} />
           API {apiOnline ? "online" : "offline"}
         </div>
@@ -69,7 +69,7 @@ export default function Page() {
         <aside className="panel stack">
           <div className="panel-header">
             <span>CelesTrak Inputs</span>
-            <button className="button primary" onClick={() => runCalculation()} disabled={loading}>
+            <button className="button primary" onClick={() => runCalculation()} disabled={loading} aria-busy={loading}>
               {loading ? "Screening" : "Screen"}
             </button>
           </div>
@@ -98,10 +98,11 @@ export default function Page() {
               max={250}
               step={10}
               value={limit}
+              aria-label="Screening limit in objects"
               onChange={(event) => setLimit(Number(event.target.value))}
             />
           </label>
-          {error ? <div className="error-box">{error}</div> : null}
+          {error ? <div className="error-box" role="alert">{error}</div> : null}
         </aside>
 
         <section className="visual-frame">

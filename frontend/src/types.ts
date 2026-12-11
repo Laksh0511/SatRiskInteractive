@@ -8,7 +8,7 @@ export type CelesTrakQuery = {
 export type CalculationRequest = {
   target: CelesTrakQuery;
   comparison: CelesTrakQuery;
-  limit: number;
+  limit?: number;
 };
 
 export type RiskTier = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";

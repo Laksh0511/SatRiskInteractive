@@ -10,11 +10,15 @@ backend/dist/
 frontend/dist/
 .env
 .env.local
+.env.*.local
 
 # Next.js build output
+frontend/.next/
 .next/
 out/
 .tscache/
+*.tsbuildinfo
+.vercel
 
 # Log files
 npm-debug.log*

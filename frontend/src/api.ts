@@ -1,7 +1,7 @@
 import axios from "axios";
 import type { CalculationRequest, CalculationResponse } from "./types";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 
 export async function calculateRisk(payload: CalculationRequest): Promise<CalculationResponse> {
   try {
@@ -18,7 +18,7 @@ export async function calculateRisk(payload: CalculationRequest): Promise<Calcul
 
 export async function checkHealth(): Promise<boolean> {
   try {
-    const response = await axios.get(`${API_BASE_URL}/health`, { timeout: 1500 });
+    const response = await axios.get(`${API_BASE_URL}/health`, { timeout: 3000 });
     return response.status === 200;
   } catch {
     return false;

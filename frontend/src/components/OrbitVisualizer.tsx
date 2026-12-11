@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { CalculationResponse } from "../types";
@@ -7,10 +7,37 @@ type Props = {
   result: CalculationResponse | null;
 };
 
+type ErrorBoundaryProps = {
+  result: CalculationResponse | null;
+  children: ReactNode;
+};
+
+type ErrorBoundaryState = {
+  hasError: boolean;
+};
+
 const EARTH_RADIUS_KM = 6371;
 
+function formatTca(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `T+${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}`;
+}
+
+function isFiniteTriple(point: unknown): point is [number, number, number] {
+  return (
+    Array.isArray(point) &&
+    point.length >= 3 &&
+    Number.isFinite(point[0]) &&
+    Number.isFinite(point[1]) &&
+    Number.isFinite(point[2])
+  );
+}
+
 function positionsToVector3(points: number[][]) {
-  return points.map(([x, y, z]) => new THREE.Vector3(x / EARTH_RADIUS_KM, y / EARTH_RADIUS_KM, z / EARTH_RADIUS_KM));
+  return points
+    .filter(isFiniteTriple)
+    .map(([x, y, z]) => new THREE.Vector3(x / EARTH_RADIUS_KM, y / EARTH_RADIUS_KM, z / EARTH_RADIUS_KM));
 }
 
 function makeOrbitLine(points: number[][], color: string) {
@@ -19,25 +46,66 @@ function makeOrbitLine(points: number[][], color: string) {
   return new THREE.Line(geometry, material);
 }
 
-export function OrbitVisualizer({ result }: Props) {
+function VisualizerFallback({ result }: { result: CalculationResponse | null }) {
+  return (
+    <div className="visualizer" role="region" aria-label="3D orbital conjunction visualization">
+      <div className="visualizer-fallback" role="status">
+        <p>3D WebGL view unavailable in this browser/device. Risk metrics and conjunction guidance remain active.</p>
+        {result ? (
+          <p className="visualizer-fallback-meta">
+            {`Target: ${result.satellite_a.name} | Nearest: ${result.satellite_b.name} | d_min: ${result.d_min.toLocaleString()} km (${formatTca(result.tca_seconds)})`}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+class OrbitErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return <VisualizerFallback result={this.props.result} />;
+    }
+    return this.props.children;
+  }
+}
+
+function OrbitCanvas({ result }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const dynamicGroupRef = useRef<THREE.Group | null>(null);
+  const [webglError, setWebglError] = useState(false);
 
   useEffect(() => {
-    if (!mountRef.current) return;
-
     const mount = mountRef.current;
+    if (!mount || webglError) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch {
+      setWebglError(true);
+      return;
+    }
+
+    const width = mount.clientWidth || 1;
+    const height = mount.clientHeight || 1;
+
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#101318");
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(45, mount.clientWidth / mount.clientHeight, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
     camera.position.set(0, 2.6, 5.2);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(mount.clientWidth, mount.clientHeight);
+    renderer.setSize(width, height);
     mount.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -91,27 +159,38 @@ export function OrbitVisualizer({ result }: Props) {
 
     function handleResize() {
       if (!mountRef.current) return;
-      const { clientWidth, clientHeight } = mountRef.current;
-      camera.aspect = clientWidth / clientHeight;
+      const nextWidth = mountRef.current.clientWidth || 1;
+      const nextHeight = mountRef.current.clientHeight || 1;
+      camera.aspect = nextWidth / nextHeight;
       camera.updateProjectionMatrix();
-      renderer.setSize(clientWidth, clientHeight);
+      renderer.setSize(nextWidth, nextHeight);
+    }
+
+    function handleContextLost(event: Event) {
+      event.preventDefault();
+      setWebglError(true);
     }
 
     window.addEventListener("resize", handleResize);
+    renderer.domElement.addEventListener("webglcontextlost", handleContextLost);
 
     return () => {
       cancelAnimationFrame(animationFrame);
       window.removeEventListener("resize", handleResize);
+      renderer.domElement.removeEventListener("webglcontextlost", handleContextLost);
       controls.dispose();
       renderer.dispose();
-      mount.removeChild(renderer.domElement);
+      if (renderer.domElement.parentNode === mount) {
+        mount.removeChild(renderer.domElement);
+      }
       scene.clear();
+      dynamicGroupRef.current = null;
     };
-  }, []);
+  }, [webglError]);
 
   useEffect(() => {
     const dynamicGroup = dynamicGroupRef.current;
-    if (!dynamicGroup || !result) return;
+    if (!dynamicGroup || !result || webglError) return;
 
     while (dynamicGroup.children.length) {
       const child = dynamicGroup.children.pop();
@@ -133,18 +212,38 @@ export function OrbitVisualizer({ result }: Props) {
     const orbitB = makeOrbitLine(result.positions_b, "#e77b2f");
     dynamicGroup.add(orbitA, orbitB);
 
-    const [x, y, z] = result.tca_pos_a;
-    const marker = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 24, 24),
-      new THREE.MeshBasicMaterial({ color: "#ff2d20" })
-    );
-    marker.position.set(x / EARTH_RADIUS_KM, y / EARTH_RADIUS_KM, z / EARTH_RADIUS_KM);
-    dynamicGroup.add(marker);
-  }, [result]);
+    if (isFiniteTriple(result.tca_pos_a) && isFiniteTriple(result.tca_pos_b)) {
+      const [x, y, z] = result.tca_pos_a;
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 24, 24),
+        new THREE.MeshBasicMaterial({ color: "#ff2d20" })
+      );
+      marker.position.set(x / EARTH_RADIUS_KM, y / EARTH_RADIUS_KM, z / EARTH_RADIUS_KM);
+      dynamicGroup.add(marker);
+    }
+  }, [result, webglError]);
+
+  if (webglError) {
+    return <VisualizerFallback result={result} />;
+  }
 
   return (
-    <div className="visualizer" ref={mountRef}>
-      {!result ? <div className="visualizer-empty">Start the API and calculate an orbit pair.</div> : null}
+    <div className="visualizer" ref={mountRef} role="region" aria-label="3D orbital conjunction visualization">
+      {!result ? (
+        <div className="visualizer-empty">Select a target and comparison population to screen orbits.</div>
+      ) : (
+        <div className="sr-only" aria-live="polite">
+          {`Active conjunction pair: ${result.satellite_a.name} versus ${result.satellite_b.name}. Minimum separation ${result.d_min.toLocaleString()} kilometers at ${formatTca(result.tca_seconds)}.`}
+        </div>
+      )}
     </div>
+  );
+}
+
+export function OrbitVisualizer({ result }: Props) {
+  return (
+    <OrbitErrorBoundary result={result}>
+      <OrbitCanvas result={result} />
+    </OrbitErrorBoundary>
   );
 }

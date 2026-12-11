@@ -22,10 +22,10 @@ export function RiskPanel({ result, loading }: Props) {
   const tier = result?.risk_tier ?? "LOW";
 
   return (
-    <aside className="panel risk-panel">
+    <aside className="panel risk-panel" aria-label="Orbital conjunction risk metrics">
       <div className="panel-header">
         <span>Risk Metrics</span>
-        <span className={`tier ${tier.toLowerCase()}`}>{loading ? "RUNNING" : tier}</span>
+        <span className={`tier ${tier.toLowerCase()}`} aria-live="polite">{loading ? "RUNNING" : tier}</span>
       </div>
 
       <div className="risk-readout">
