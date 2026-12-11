@@ -2,9 +2,21 @@ import { NextResponse } from "next/server";
 import {
   fetchCelesTrakSatellites,
   normalizeCelesTrakQuery,
+  rankSatellitesForQuery,
   UpstreamError,
   ValidationError
 } from "../../../lib/celestrak";
+
+function normalizeSearchLimit(rawLimit: string | null): number {
+  if (!rawLimit) {
+    return 200;
+  }
+  const numeric = Number(rawLimit);
+  if (!Number.isFinite(numeric)) {
+    return 200;
+  }
+  return Math.max(1, Math.min(200, Math.floor(numeric)));
+}
 
 export async function GET(request: Request) {
   try {
@@ -13,11 +25,19 @@ export async function GET(request: Request) {
       type: searchParams.get("type"),
       value: searchParams.get("value")
     });
+    const limit = normalizeSearchLimit(searchParams.get("limit"));
 
-    const { sourceUrl, satellites } = await fetchCelesTrakSatellites(query);
+    const { sourceUrl, satellites } = await fetchCelesTrakSatellites(query, { allowEmpty: true });
+    const ranked = rankSatellitesForQuery(satellites, query).slice(0, limit);
+
     return NextResponse.json(
-      { source_url: sourceUrl, satellites: satellites.slice(0, 200) },
-      { status: 200 }
+      { source_url: sourceUrl, satellites: ranked },
+      {
+        status: 200,
+        headers: {
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600"
+        }
+      }
     );
   } catch (caught) {
     if (caught instanceof ValidationError) {

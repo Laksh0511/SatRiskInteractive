@@ -76,7 +76,14 @@ export function buildCelesTrakUrl(query: CelesTrakQuery, format = "TLE"): string
   return `${CELESTRAK_GP_URL}?${params.toString()}`;
 }
 
-export async function fetchCelesTrakSatellites(query: CelesTrakQuery): Promise<{
+type FetchCelesTrakOptions = {
+  allowEmpty?: boolean;
+};
+
+export async function fetchCelesTrakSatellites(
+  query: CelesTrakQuery,
+  options: FetchCelesTrakOptions = {}
+): Promise<{
   sourceUrl: string;
   satellites: SatelliteSummary[];
 }> {
@@ -86,6 +93,9 @@ export async function fetchCelesTrakSatellites(query: CelesTrakQuery): Promise<{
   const cached = cache.get(sourceUrl);
   if (cached) {
     if (cached.expiresAt > Date.now()) {
+      if (cached.satellites.length === 0 && !options.allowEmpty) {
+        throw new ValidationError("CelesTrak returned no GP records for that query.");
+      }
       return { sourceUrl, satellites: cached.satellites };
     }
     cache.delete(sourceUrl);
@@ -117,9 +127,6 @@ export async function fetchCelesTrakSatellites(query: CelesTrakQuery): Promise<{
   }
 
   const satellites = parseTle(body);
-  if (satellites.length === 0) {
-    throw new ValidationError("CelesTrak returned no GP records for that query.");
-  }
 
   if (cache.has(sourceUrl)) {
     cache.delete(sourceUrl);
@@ -134,10 +141,43 @@ export async function fetchCelesTrakSatellites(query: CelesTrakQuery): Promise<{
     satellites
   });
 
+  if (satellites.length === 0 && !options.allowEmpty) {
+    throw new ValidationError("CelesTrak returned no GP records for that query.");
+  }
+
   return { sourceUrl, satellites };
 }
 
-function parseTle(body: string): SatelliteSummary[] {
+export function rankSatellitesForQuery(
+  satellites: SatelliteSummary[],
+  query: CelesTrakQuery
+): SatelliteSummary[] {
+  if (query.type !== "NAME") {
+    return satellites;
+  }
+
+  const term = query.value.trim().toUpperCase();
+  if (!term) {
+    return satellites;
+  }
+
+  return [...satellites].sort((a, b) => {
+    const scoreDiff = matchRank(a.name.toUpperCase(), term) - matchRank(b.name.toUpperCase(), term);
+    if (scoreDiff !== 0) {
+      return scoreDiff;
+    }
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function matchRank(name: string, term: string): number {
+  if (name === term) return 0;
+  if (name.startsWith(term)) return 1;
+  if (name.includes(` ${term}`) || name.includes(`-${term}`)) return 2;
+  return 3;
+}
+
+export function parseTle(body: string): SatelliteSummary[] {
   const lines = body
     .split(/\r?\n/)
     .map((line) => line.trimEnd())

@@ -20,6 +20,11 @@ export type SatelliteSummary = {
   line2: string;
 };
 
+export type SatelliteSearchResponse = {
+  source_url: string;
+  satellites: SatelliteSummary[];
+};
+
 export type CandidateRisk = {
   satellite: SatelliteSummary;
   d_min: number;
