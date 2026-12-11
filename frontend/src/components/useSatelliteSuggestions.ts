@@ -23,6 +23,7 @@ export function useSatelliteSuggestions(query: CelesTrakQuery, isOpen: boolean) 
     const trimmed = query.value.trim();
 
     if (supportsLocalSuggestions(query.type)) {
+      skipNextFetchRef.current = false;
       const localOptions = filterLocalSuggestions(query.type, trimmed);
       setOptions(localOptions);
       setSearching(false);
@@ -32,6 +33,9 @@ export function useSatelliteSuggestions(query: CelesTrakQuery, isOpen: boolean) 
 
     if (skipNextFetchRef.current) {
       skipNextFetchRef.current = false;
+      setSearching(false);
+      setOptions([]);
+      setStatusMessage(null);
       return;
     }
 
@@ -57,6 +61,9 @@ export function useSatelliteSuggestions(query: CelesTrakQuery, isOpen: boolean) 
     }
 
     if (!isOpen) {
+      setSearching(false);
+      setOptions([]);
+      setStatusMessage(null);
       return;
     }
 
@@ -69,8 +76,8 @@ export function useSatelliteSuggestions(query: CelesTrakQuery, isOpen: boolean) 
           { type: query.type, value: trimmed },
           { limit: 12, signal: controller.signal }
         );
-        const mapped: AutocompleteOption[] = response.satellites.map((satellite) => ({
-          id: `${satellite.catalogNumber}-${satellite.name}`,
+        const mapped: AutocompleteOption[] = response.satellites.map((satellite, index) => ({
+          id: `${satellite.catalogNumber}-${satellite.name}-${index}`,
           title: satellite.name,
           subtitle: `CATNR ${satellite.catalogNumber}`,
           nextQuery: { type: "CATNR", value: satellite.catalogNumber }
@@ -98,6 +105,8 @@ export function useSatelliteSuggestions(query: CelesTrakQuery, isOpen: boolean) 
 
   function suppressNextFetch() {
     skipNextFetchRef.current = true;
+    setSearching(false);
+    setOptions([]);
     setStatusMessage(null);
   }
 

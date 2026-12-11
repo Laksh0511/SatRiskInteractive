@@ -24,20 +24,39 @@ export function SatelliteAutocomplete({
 }: Props) {
   const inputId = useId();
   const listboxId = `${inputId}-listbox`;
+  const selectedId = `${inputId}-selected`;
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
   const { options, searching, statusMessage, suppressNextFetch } = useSatelliteSuggestions(query, isOpen);
 
+  const showOptions = isOpen && !searching && options.length > 0;
+  const showStatus = isOpen && (searching || (options.length === 0 && statusMessage !== null));
+  const activeOptionId =
+    showOptions && activeIndex >= 0 && options[activeIndex]
+      ? `${inputId}-opt-${activeIndex}`
+      : undefined;
+
   useEffect(() => {
-    setActiveIndex(options.length > 0 ? 0 : -1);
+    setActiveIndex(-1);
   }, [options]);
+
+  useEffect(() => {
+    if (!showOptions || !activeOptionId) {
+      return;
+    }
+    document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
+  }, [showOptions, activeOptionId]);
 
   function selectOption(option: AutocompleteOption) {
     suppressNextFetch();
     setIsOpen(false);
     setActiveIndex(-1);
+    setSelectionAnnouncement(
+      `Selected ${option.title}, ${option.nextQuery.type} ${option.nextQuery.value}`
+    );
     onSelectQuery(option.nextQuery, option.title);
   }
 
@@ -46,9 +65,10 @@ export function SatelliteAutocomplete({
       event.preventDefault();
       if (!isOpen) {
         setIsOpen(true);
+        setActiveIndex(options.length > 0 ? 0 : -1);
         return;
       }
-      if (options.length > 0) {
+      if (showOptions) {
         setActiveIndex((current) => (current + 1) % options.length);
       }
       return;
@@ -58,15 +78,16 @@ export function SatelliteAutocomplete({
       event.preventDefault();
       if (!isOpen) {
         setIsOpen(true);
+        setActiveIndex(options.length > 0 ? options.length - 1 : -1);
         return;
       }
-      if (options.length > 0) {
+      if (showOptions) {
         setActiveIndex((current) => (current <= 0 ? options.length - 1 : current - 1));
       }
       return;
     }
 
-    if (event.key === "Enter" && isOpen && activeIndex >= 0 && options[activeIndex]) {
+    if (event.key === "Enter" && showOptions && activeIndex >= 0 && options[activeIndex]) {
       event.preventDefault();
       selectOption(options[activeIndex]);
       return;
@@ -79,19 +100,13 @@ export function SatelliteAutocomplete({
     }
   }
 
-  const showOptions = isOpen && !searching && options.length > 0;
-  const showStatus = isOpen && (searching || (options.length === 0 && statusMessage !== null));
-  const showPopup = showOptions || showStatus;
-  const activeOptionId =
-    showOptions && activeIndex >= 0 && options[activeIndex]
-      ? `${inputId}-opt-${activeIndex}`
-      : undefined;
-
-  const liveAnnouncement = searching
-    ? "Searching CelesTrak satellites"
-    : showOptions
-      ? `${options.length} suggestion${options.length === 1 ? "" : "s"} available`
-      : statusMessage ?? "";
+  const liveAnnouncement = !isOpen
+    ? selectionAnnouncement
+    : searching
+      ? "Searching CelesTrak satellites"
+      : showOptions
+        ? `${options.length} suggestion${options.length === 1 ? "" : "s"} available`
+        : statusMessage ?? "";
 
   return (
     <div
@@ -113,15 +128,17 @@ export function SatelliteAutocomplete({
           role="combobox"
           aria-label={label}
           aria-autocomplete="list"
-          aria-expanded={showPopup}
+          aria-expanded={showOptions}
           aria-controls={showOptions ? listboxId : undefined}
           aria-activedescendant={activeOptionId}
+          aria-describedby={selectedLabel ? selectedId : undefined}
           autoComplete="off"
           spellCheck={false}
           value={query.value}
           placeholder={placeholder}
           onFocus={() => setIsOpen(true)}
           onChange={(event) => {
+            setSelectionAnnouncement("");
             setIsOpen(true);
             onChangeValue(event.target.value);
           }}
@@ -130,17 +147,17 @@ export function SatelliteAutocomplete({
       </label>
 
       {selectedLabel ? (
-        <div className="autocomplete-selected" title={selectedLabel}>
+        <div id={selectedId} className="autocomplete-selected">
           Selected: {selectedLabel}
         </div>
       ) : null}
 
-      <div className="sr-only" aria-live="polite">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
 
       {showStatus ? (
-        <div className="autocomplete-popover autocomplete-status" role="status">
+        <div className="autocomplete-popover autocomplete-status">
           {searching ? "Searching CelesTrak..." : statusMessage}
         </div>
       ) : null}
@@ -151,6 +168,7 @@ export function SatelliteAutocomplete({
           className="autocomplete-popover autocomplete-listbox"
           role="listbox"
           aria-label={`${label} suggestions`}
+          onMouseDown={(event) => event.preventDefault()}
         >
           {options.map((option, index) => {
             const selected = index === activeIndex;

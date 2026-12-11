@@ -93,6 +93,8 @@ export async function fetchCelesTrakSatellites(
   const cached = cache.get(sourceUrl);
   if (cached) {
     if (cached.expiresAt > Date.now()) {
+      cache.delete(sourceUrl);
+      cache.set(sourceUrl, cached);
       if (cached.satellites.length === 0 && !options.allowEmpty) {
         throw new ValidationError("CelesTrak returned no GP records for that query.");
       }
@@ -126,6 +128,10 @@ export async function fetchCelesTrakSatellites(
     throw new UpstreamError("CelesTrak request timed out or could not be reached.");
   }
 
+  if (body.trimStart().startsWith("<")) {
+    throw new UpstreamError("CelesTrak returned an unexpected HTML response.");
+  }
+
   const satellites = parseTle(body);
 
   if (cache.has(sourceUrl)) {
@@ -148,6 +154,33 @@ export async function fetchCelesTrakSatellites(
   return { sourceUrl, satellites };
 }
 
+const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
+
+export function normalizeSearchLimit(rawLimit: string | null | undefined): number {
+  if (!rawLimit || !rawLimit.trim()) {
+    return 200;
+  }
+  const numeric = Number(rawLimit);
+  if (!Number.isFinite(numeric)) {
+    return 200;
+  }
+  return Math.max(1, Math.min(200, Math.floor(numeric)));
+}
+
+export async function queryCelesTrakSearch(input: {
+  type: unknown;
+  value: unknown;
+  limit?: string | null;
+}): Promise<{ source_url: string; satellites: SatelliteSummary[] }> {
+  const query = normalizeCelesTrakQuery({ type: input.type, value: input.value });
+  const limit = normalizeSearchLimit(input.limit);
+  const { sourceUrl, satellites } = await fetchCelesTrakSatellites(query, { allowEmpty: true });
+  return {
+    source_url: sourceUrl,
+    satellites: rankSatellitesForQuery(satellites, query).slice(0, limit)
+  };
+}
+
 export function rankSatellitesForQuery(
   satellites: SatelliteSummary[],
   query: CelesTrakQuery
@@ -161,19 +194,26 @@ export function rankSatellitesForQuery(
     return satellites;
   }
 
-  return [...satellites].sort((a, b) => {
-    const scoreDiff = matchRank(a.name.toUpperCase(), term) - matchRank(b.name.toUpperCase(), term);
-    if (scoreDiff !== 0) {
-      return scoreDiff;
-    }
-    return a.name.localeCompare(b.name);
-  });
+  return satellites
+    .map((satellite) => {
+      const upperName = satellite.name.toUpperCase();
+      return { satellite, rank: matchRank(upperName, term) };
+    })
+    .sort((a, b) => a.rank - b.rank || nameCollator.compare(a.satellite.name, b.satellite.name))
+    .map((entry) => entry.satellite);
 }
 
 function matchRank(name: string, term: string): number {
   if (name === term) return 0;
   if (name.startsWith(term)) return 1;
-  if (name.includes(` ${term}`) || name.includes(`-${term}`)) return 2;
+  if (
+    name.includes(` ${term}`) ||
+    name.includes(`-${term}`) ||
+    name.includes(`(${term}`) ||
+    name.includes(`/${term}`)
+  ) {
+    return 2;
+  }
   return 3;
 }
 
